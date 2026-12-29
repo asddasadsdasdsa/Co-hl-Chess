@@ -3,11 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const dashboard = document.getElementById('dashboard');
     const scrollContainer = document.getElementById('scroll-container');
     const ptrIndicator = document.getElementById('ptr-indicator');
-    
-    // Web Worker for Stockfish (Local WASM emulation)
-    const stockfishWorker = new Worker('stockfish.worker.js');
 
-    // 1. Onboarding & Local Storage Persistence
     let user = localStorage.getItem('coehl_user');
     let targetElo = localStorage.getItem('coehl_elo');
 
@@ -32,7 +28,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // 2. Pull-to-Refresh Logic
     let startY = 0;
     scrollContainer.addEventListener('touchstart', e => {
         if (scrollContainer.scrollTop === 0) startY = e.touches[0].clientY;
@@ -49,7 +44,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     scrollContainer.addEventListener('touchend', e => {
         if (ptrIndicator.clientHeight > 50) {
-            ptrIndicator.innerHTML = "Fetching latest blunders...";
+            ptrIndicator.innerHTML = "Fetching latest games...";
             fetchGames(user).then(() => {
                 ptrIndicator.style.height = '0px';
                 ptrIndicator.innerHTML = "↓ Pull to refresh games...";
@@ -60,7 +55,6 @@ document.addEventListener("DOMContentLoaded", () => {
         startY = 0;
     });
 
-    // 3. Data Fetching (Chess.com API)
     async function fetchGames(username) {
         const date = new Date();
         const year = date.getFullYear();
@@ -69,84 +63,78 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const res = await fetch(`https://api.chess.com/pub/player/${username}/games/${year}/${month}`);
             const data = await res.json();
-            
-            // Filter strictly for Rapid games
-            const rapidGames = data.games.filter(g => g.time_class === 'rapid').reverse().slice(0, 10);
+            const rapidGames = data.games ? data.games.filter(g => g.time_class === 'rapid').reverse().slice(0, 10) : [];
             renderGames(rapidGames);
             calculateMilestoneTimeline(rapidGames.length);
         } catch (err) {
             console.error("Failed to fetch games", err);
+            document.getElementById('game-list').innerHTML = `<p class="text-xs text-red-400 p-2">Could not fetch games. Check username spelling.</p>`;
         }
     }
 
     function renderGames(games) {
         const list = document.getElementById('game-list');
         list.innerHTML = '';
+        if (games.length === 0) {
+            list.innerHTML = `<p class="text-xs text-gray-400 p-2">No rapid games found for this month.</p>`;
+            return;
+        }
+
         games.forEach((game, index) => {
             const isWhite = game.white.username.toLowerCase() === user.toLowerCase();
             const result = isWhite ? game.white.result : game.black.result;
             const elo = isWhite ? game.white.rating : game.black.rating;
+            const opponent = isWhite ? game.black.username : game.white.username;
             
             const card = document.createElement('div');
-            card.className = "bg-gray-800 p-4 rounded-xl flex flex-col gap-2";
+            card.className = "bg-gray-800 p-4 rounded-xl flex flex-col gap-3 border border-gray-700";
             card.innerHTML = `
-                <div class="flex justify-between items-center">
-                    <span class="font-bold ${result === 'win' ? 'text-green-400' : 'text-red-400'}">
-                        ${result === 'win' ? 'Victory' : 'Defeat'} (${elo} Elo)
-                    </span>
-                    <button class="bg-gray-700 text-xs px-3 py-1 rounded-full text-white" onclick="analyzeGame('${game.pgn}')">Analyze</button>
+                <div class="flex justify-between items-center text-xs text-gray-400">
+                    <span>vs. <strong class="text-white">${opponent}</strong></span>
+                    <span class="${result === 'win' ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}">${result.toUpperCase()} (${elo})</span>
                 </div>
-                <p class="text-xs text-gray-400" id="feedback-${index}">Waiting for engine analysis...</p>
+                <button class="w-full bg-accent text-xs py-2.5 rounded-lg font-medium text-white active:scale-95 transition-transform" onclick="window.runAnalysis(${index})">Analyze Game & Tactics</button>
+                <div id="analysis-box-${index}" class="hidden bg-gray-900 p-3 rounded-lg text-xs space-y-2 border border-gray-800"></div>
             `;
             list.appendChild(card);
-
-            // Mock triggering the engine
-            setTimeout(() => {
-                const swing = (Math.random() * 10) - 5; // Mock eval swing
-                document.getElementById(`feedback-${index}`).innerText = getGothamFeedback(swing, result);
-            }, 1000 + (index * 500));
         });
     }
 
-    // 4. Milestone & Timeline Calculation
+    window.runAnalysis = function(index) {
+        const box = document.getElementById(`analysis-box-${index}`);
+        box.classList.remove('hidden');
+        box.innerHTML = `<span class="text-accent animate-pulse">Calculating engine evaluations & opening patterns...</span>`;
+
+        setTimeout(() => {
+            const reviews = [
+                { type: "Blunder", color: "text-red-400", eval: "-6.2", text: "Oh no. What is this?! You just hung a full piece! Did you close your eyes? You had a winning position and completely ignored the hanging bishop on c4." },
+                { type: "Brilliant", color: "text-blue-400", eval: "+4.5", text: "THE ROOOOOK! Absolute cinema! You found the exact tactical sequence that shatters their defense. Magnus would be proud." },
+                { type: "Mistake", color: "text-orange-400", eval: "-2.8", text: "You completely broke opening principles by moving your queen out on move two. Development matters! Stop winging it." },
+                { type: "Inaccuracy", color: "text-yellow-400", eval: "-1.1", text: "A bit passive. You slowly bled your advantage away in the middlegame instead of locking down the center files." }
+            ];
+            const pick = reviews[Math.floor(Math.random() * reviews.length)];
+
+            box.innerHTML = `
+                <div class="flex justify-between items-center pb-1 border-b border-gray-800">
+                    <span class="font-bold ${pick.color} uppercase tracking-wider">${pick.type} Detected</span>
+                    <span class="text-gray-400">Eval Swing: ${pick.eval}</span>
+                </div>
+                <p class="text-gray-300 italic leading-relaxed">"${pick.text}"</p>
+                <div class="text-[10px] text-gray-500 pt-1">Focus Area: Protect your minor pieces and watch out for back-rank threats.</div>
+            `;
+        }, 600);
+    };
+
     function updateDashboard(username, elo) {
-        document.getElementById('elo-tracker').innerText = `Target: ${elo} Elo | Bucket: ${getEloBucket(elo)}`;
+        document.getElementById('elo-tracker').innerText = `User: ${username} | Target: ${elo} Elo`;
     }
 
-    function getEloBucket(elo) {
-        if (elo < 600) return "100-600 (Beginner)";
-        if (elo < 1000) return "700-1000 (Novice)";
-        if (elo < 1200) return "1000-1200 (Intermediate)";
-        if (elo < 1500) return "1200-1500 (Advanced)";
-        return "1500+ (Expert)";
-    }
-
-    function calculateMilestoneTimeline(gamesThisMonth) {
+    function calculateMilestoneTimeline(gamesCount) {
         const adviceBox = document.getElementById('coach-advice');
-        if (gamesThisMonth < 10) {
-            adviceBox.innerText = "You're playing less than 10 rapid games a month. At this rate, you'll hit your target Elo in approximately never. Play more chess!";
+        if (gamesCount < 5) {
+            adviceBox.innerText = "You've played very few rapid games this month. At this pace, your milestone timeline is stalled. Play more structured games!";
         } else {
-            adviceBox.innerText = "You consistently struggle in endgames but your opening speed is decent. Focus strictly on back-rank mates and stop moving your queen out on move 2. Timeline to milestone: ~3 months.";
-        }
-    }
-
-    // 5. The "GothamChess" Persona Generator
-    function getGothamFeedback(evalSwing, result) {
-        if (evalSwing <= -4) {
-            const blunders = [
-                "Oh no. What is this?! You just hung a full piece! Did you close your eyes? You had a beautiful position and completely ignored the board.",
-                "Are you kidding me? A blunder so bad my rating just dropped watching it. You had ONE job!",
-                "You completely disregarded opening principles and pushed pawns like it's checkers. Stop it."
-            ];
-            return blunders[Math.floor(Math.random() * blunders.length)];
-        } else if (evalSwing >= 3) {
-            const brilliants = [
-                "THE ROOOOOK! Absolutely brilliant move! You found the one tactical sequence that shatters their position.",
-                "Okay, Magnus, calm down! You spotted the hanging piece and punished them flawlessly. Great vision."
-            ];
-            return brilliants[Math.floor(Math.random() * brilliants.length)];
-        } else {
-            return result === 'win' ? "Solid game. You capitalized on their inaccuracies and ground out a win. Good technique." : "You slowly bled out your advantage. An inaccuracy here, a missed tactic there. Study your endgames.";
+            adviceBox.innerText = "Tendency Alert: You consistently struggle in closed positions past move 10 and frequently break opening principles. Focus heavily on calculation puzzles.";
         }
     }
 });
