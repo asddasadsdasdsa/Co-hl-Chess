@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- PWA & iOS Native Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Coehl Chess">
+    <link rel="apple-touch-icon" href="icon-192x192.png">
+    <link rel="manifest" href="manifest.json">
+    <title>Coehl Chess</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: { extend: { colors: { brand: '#1a1a1a', accent: '#4a90e2' } } }
+        }
+    </script>
+    <style>
+        body { overscroll-behavior-y: contain; /* Prevents default browser pull-to-refresh */ background: #121212; color: #f5f5f5; }
+        .hidden { display: none !important; }
+        #ptr-indicator { height: 0; overflow: hidden; transition: height 0.2s ease-out; }
+    </style>
+</head>
+<body class="antialiased font-sans select-none">
+    
+    <!-- Pull to Refresh Indicator -->
+    <div id="ptr-indicator" class="w-full flex items-center justify-center bg-brand text-sm text-gray-400">
+        ↓ Pull to refresh games...
+    </div>
+
+    <!-- Onboarding Screen -->
+    <div id="onboarding" class="flex flex-col items-center justify-center h-screen px-6 bg-brand hidden">
+        <h1 class="text-3xl font-bold mb-2">Coehl Chess</h1>
+        <p class="text-gray-400 mb-8 text-center">Your personalized, brutally honest chess coach.</p>
+        <input id="username-input" type="text" placeholder="Chess.com Username" class="w-full p-4 mb-4 bg-gray-800 rounded-xl text-white outline-none border border-gray-700 focus:border-accent">
+        <input id="elo-input" type="number" placeholder="Target Elo (e.g., 1500)" class="w-full p-4 mb-6 bg-gray-800 rounded-xl text-white outline-none border border-gray-700 focus:border-accent">
+        <button id="start-btn" class="w-full bg-accent text-white font-semibold py-4 rounded-xl active:scale-95 transition-transform">Start Journey</button>
+    </div>
+
+    <!-- Dashboard & Games Screen -->
+    <div id="dashboard" class="flex flex-col h-screen hidden">
+        <header class="pt-12 pb-4 px-6 bg-brand border-b border-gray-800">
+            <h2 class="text-xl font-bold">Coach's Corner</h2>
+            <div id="elo-tracker" class="text-sm text-gray-400 mt-1"></div>
+        </header>
+        
+        <div class="flex-1 overflow-y-auto px-4 py-4" id="scroll-container">
+            <!-- Tendencies Box -->
+            <div class="bg-gray-800 rounded-xl p-4 mb-6">
+                <h3 class="font-semibold text-accent mb-2">Current Tendencies</h3>
+                <p id="coach-advice" class="text-sm italic">Analyzing your recent rapid games...</p>
+            </div>
+
+            <!-- Game List -->
+            <h3 class="font-semibold text-gray-300 mb-3 px-2">Recent Rapid Games</h3>
+            <div id="game-list" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- Libraries: Chess.js for PGN parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
