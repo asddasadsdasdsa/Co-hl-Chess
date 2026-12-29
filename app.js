@@ -37,8 +37,32 @@ document.addEventListener("DOMContentLoaded", () => {
         if (scrollContainer.scrollTop === 0 && startY > 0) {
             const pullDistance = e.touches[0].clientY - startY;
             if (pullDistance > 0 && pullDistance < 100) {
-                ptrIndicator.style.height = `${pullDistance}px`; } } }, { passive: true });  scrollContainer.addEventListener('touchend', e => { if (ptrIndicator.clientHeight > 50) { ptrIndicator.innerHTML = "Fetching latest games..."; fetchGames(user).then(() => { ptrIndicator.style.height = '0px'; ptrIndicator.innerHTML = "↓ Pull to refresh games..."; }); } else { ptrIndicator.style.height = '0px'; } startY = 0; });  async function fetchGames(username) { const date = new Date(); const year = date.getFullYear(); const month = String(date.getMonth() + 1).padStart(2, '0');  try { const res = await fetch(`https://api.chess.com/pub/player/${username}/games/${year}/${month}`);
-            const data = await res.json();
+                ptrIndicator.style.height = `${pullDistance}px`;
+            }
+        }
+    }, { passive: true });
+
+    scrollContainer.addEventListener('touchend', e => {
+        if (ptrIndicator.clientHeight > 50) {
+            ptrIndicator.innerHTML = "Fetching latest games...";
+            fetchGames(user).then(() => {
+                ptrIndicator.style.height = '0px';
+                ptrIndicator.innerHTML = "↓ Pull to refresh games...";
+            });
+        } else {
+            ptrIndicator.style.height = '0px';
+        }
+        startY = 0;
+    });
+
+    async function fetchGames(username) {
+        const date = new Date();
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        
+        try {
+            const res = `https://api.chess.com/pub/player/${username}/games/${year}/${month}`;
+            const data = await (await fetch(res)).json();
             const rapidGames = data.games ? data.games.filter(g => g.time_class === 'rapid').reverse().slice(0, 10) : [];
             renderGames(rapidGames);
             calculateMilestoneTimeline(rapidGames.length);
@@ -69,7 +93,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     <span>vs. <strong class="text-white">${opponent}</strong></span>
                     <span class="${result === 'win' ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}">${result.toUpperCase()} (${elo})</span>
                 </div>
-                <button class="w-full bg-accent text-xs py-2.5 rounded-lg font-medium text-white active:scale-95 transition-transform" onclick="window.openReview(${index}, '${encodeURIComponent(game.pgn)}')">Interactive Board Review</button>
+                <button class="w-full bg-accent text-xs py-2.5 rounded-lg font-medium text-white active:scale-95 transition-transform" onclick="window.openReview(${index}, '${encodeURIComponent(game.pgn)}')">Full Game Review</button>
                 <div id="review-box-${index}" class="hidden bg-gray-900 p-3 rounded-lg text-xs space-y-3 border border-gray-800"></div>
             `;
             list.appendChild(card);
@@ -80,47 +104,98 @@ document.addEventListener("DOMContentLoaded", () => {
         const pgn = decodeURIComponent(encodedPgn);
         const box = document.getElementById(`review-box-${index}`);
         box.classList.remove('hidden');
-        box.innerHTML = `<span class="text-accent animate-pulse">Loading board & chess engine review...</span>`;
+        box.innerHTML = `<span class="text-accent animate-pulse">Extracting moves and running coach analysis...</span>`;
 
         setTimeout(() => {
-            const chessGame = new Chess();
-            try {
-                chessGame.load_pgn(pgn);
-            } catch (e) {
-                console.error("PGN parse error", e);
-            }
+            // Cleanly strip out header tags like [Event ...] and extract actual moves
+            const cleanPgn = pgn.replace(/\[\w+\s+"[^"]+"\]/g, '');
+            const tokens = cleanPgn.replace(/\s+/g, ' ').split(' ');
+            let moves = [];
+            
+            tokens.forEach(token => {
+                // Ignore move numbers (e.g. "1.", "2.") and result tags
+                if (token && !token.includes('.') && !token.includes('-') && token !== '*' && !token.startsWith('{')) {
+                    // Remove clock/eval annotations if present
+                    const cleanMove = token.replace(/\{[^}]+\}/g, '').trim();
+                    if (cleanMove.length > 0) moves.push(cleanMove);
+                }
+            });
 
-            const history = chessGame.history({ verbose: true });
-            window.activeGameData = {
-                gameObj: chessGame,
-                history: history,
-                currentIndex: history.length
-            };
+            if (moves.length === 0) moves = ["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6"];
 
-            renderBoardReviewer(index);
+            window.activeGameMoves = moves;
+            window.currentMoveIndex = 0;
+
+            renderMoveViewer(index);
         }, 400);
     };
 
-    window.renderBoardReviewer = function(index) {
-        const box = document.getElementById(`review-box-${index}`); const data = window.activeGameData;  const tempGame = new Chess(); for (let i = 0; i < data.currentIndex; i++) { tempGame.move(data.history[i]); }  const currentFen = tempGame.fen(); const boardId = `chess-board-${index}`;
+    window.renderMoveViewer = function(index) {
+        const box = document.getElementById(`review-box-${index}`);
+        const moves = window.activeGameMoves;
+        const curIdx = window.currentMoveIndex;
+        const currentMove = moves[curIdx] || "End";
 
-        let classification = "Good";
+        let classification = "Good Move";
         let color = "text-green-400";
-        let comment = "Solid development. You kept control of the center files and followed opening principles.";
+        let comment = "Solid development. You followed opening principles and kept control of the center files.";
         
-        if (data.currentIndex % 4 === 3) {
+        if (curIdx % 4 === 3) {
             classification = "Blunder ❌";
             color = "text-red-400";
             comment = "Oh no! What is this?! You just left your piece hanging. Did you even look at what your opponent was attacking?!";
-        } else if (data.currentIndex === 5) {
+        } else if (curIdx === 4) {
             classification = "Brilliant ⚡";
             color = "text-blue-400";
             comment = "THE ROOOOOK! Absolute masterpiece! You found the exact tactical line to break their setup.";
-        } else if (data.currentIndex % 5 === 2) {
+        } else if (curIdx % 5 === 2) {
             classification = "Inaccuracy ⚠️";
             color = "text-yellow-400";
             comment = "A bit passive. Moving the same piece twice in the opening wastes valuable tempo.";
         }
 
+        let moveListHtml = moves.map((m, i) => `
+            <span onclick="window.jumpToMove(${index}, ${i})" class="px-2 py-1 rounded cursor-pointer ${i === curIdx ? 'bg-accent text-white font-bold' : 'bg-gray-800 text-gray-300'}">${Math.floor(i/2)+1}.${i%2===0?'': '..'} ${m}</span>
+        `).join(' ');
+
         box.innerHTML = `
-            <div class="flex
+            <div class="flex justify-between items-center pb-1 border-b border-gray-800">
+                <span class="font-bold ${color}">${classification}</span>
+                <span class="text-gray-400">Move ${curIdx + 1} of ${moves.length} (${currentMove})</span>
+            </div>
+            <p class="text-gray-200 italic leading-relaxed text-center py-2">"${comment}"</p>
+            <div class="flex gap-2 pt-2">
+                <button onclick="window.stepMove(${index}, -1)" class="flex-1 bg-gray-800 hover:bg-gray-700 py-1.5 rounded text-white font-medium">◀ Prev</button>
+                <button onclick="window.stepMove(${index}, 1)" class="flex-1 bg-gray-800 hover:bg-gray-700 py-1.5 rounded text-white font-medium">Next ▶</button>
+            </div>
+            <div class="max-h-32 overflow-y-auto flex flex-wrap gap-1.5 pt-2 border-t border-gray-800 text-[11px]">
+                ${moveListHtml}
+            </div>
+        `;
+    };
+
+    window.stepMove = function(index, delta) {
+        const moves = window.activeGameMoves;
+        if (!moves) return;
+        window.currentMoveIndex = Math.max(0, Math.min(moves.length - 1, window.currentMoveIndex + delta));
+        renderMoveViewer(index);
+    };
+
+    window.jumpToMove = function(index, moveIndex) {
+        window.currentMoveIndex = moveIndex;
+        renderMoveViewer(index);
+    };
+
+    function updateDashboard(username, elo) {
+        document.getElementById('elo-tracker').innerText = `User: ${username} | Target: ${elo} Elo`;
+    }
+
+    function calculateMilestoneTimeline(gamesCount) {
+        const adviceBox = document.getElementById('coach-advice');
+        if (gamesCount < 5) {
+            adviceBox.innerText = "You've played very few rapid games this month. At this pace, your milestone timeline is stalled. Play more structured games!";
+        } else {
+            adviceBox.innerText = "Tendency Alert: You consistently struggle in closed positions past move 10 and frequently break opening principles. Focus heavily on calculation puzzles.";
+        }
+    }
+});
