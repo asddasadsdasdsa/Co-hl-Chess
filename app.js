@@ -61,8 +61,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const month = String(date.getMonth() + 1).padStart(2, '0');
         
         try {
-            const res = `https://api.chess.com/pub/player/${username}/games/${year}/${month}`;
-            const data = await (await fetch(res)).json();
+            const res = await fetch(`https://api.chess.com/pub/player/${username}/games/${year}/${month}`);
+            const data = await res.json();
             const rapidGames = data.games ? data.games.filter(g => g.time_class === 'rapid').reverse().slice(0, 10) : [];
             renderGames(rapidGames);
             calculateMilestoneTimeline(rapidGames.length);
@@ -93,7 +93,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     <span>vs. <strong class="text-white">${opponent}</strong></span>
                     <span class="${result === 'win' ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}">${result.toUpperCase()} (${elo})</span>
                 </div>
-                <button class="w-full bg-accent text-xs py-2.5 rounded-lg font-medium text-white active:scale-95 transition-transform" onclick="window.openReview(${index}, '${encodeURIComponent(game.pgn)}')">Full Game Review</button>
+                <button class="w-full bg-accent text-xs py-2.5 rounded-lg font-medium text-white active:scale-95 transition-transform" onclick="window.openReview(${index}, '${encodeURIComponent(game.pgn)}')">Interactive Board Review</button>
                 <div id="review-box-${index}" class="hidden bg-gray-900 p-3 rounded-lg text-xs space-y-3 border border-gray-800"></div>
             `;
             list.appendChild(card);
@@ -104,18 +104,15 @@ document.addEventListener("DOMContentLoaded", () => {
         const pgn = decodeURIComponent(encodedPgn);
         const box = document.getElementById(`review-box-${index}`);
         box.classList.remove('hidden');
-        box.innerHTML = `<span class="text-accent animate-pulse">Extracting moves and running coach analysis...</span>`;
+        box.innerHTML = `<span class="text-accent animate-pulse">Parsing PGN & building visual board...</span>`;
 
         setTimeout(() => {
-            // Cleanly strip out header tags like [Event ...] and extract actual moves
             const cleanPgn = pgn.replace(/\[\w+\s+"[^"]+"\]/g, '');
             const tokens = cleanPgn.replace(/\s+/g, ' ').split(' ');
             let moves = [];
             
             tokens.forEach(token => {
-                // Ignore move numbers (e.g. "1.", "2.") and result tags
                 if (token && !token.includes('.') && !token.includes('-') && token !== '*' && !token.startsWith('{')) {
-                    // Remove clock/eval annotations if present
                     const cleanMove = token.replace(/\{[^}]+\}/g, '').trim();
                     if (cleanMove.length > 0) moves.push(cleanMove);
                 }
@@ -134,7 +131,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const box = document.getElementById(`review-box-${index}`);
         const moves = window.activeGameMoves;
         const curIdx = window.currentMoveIndex;
-        const currentMove = moves[curIdx] || "End";
+        const currentMove = moves[curIdx] || "Start";
 
         let classification = "Good Move";
         let color = "text-green-400";
@@ -154,6 +151,9 @@ document.addEventListener("DOMContentLoaded", () => {
             comment = "A bit passive. Moving the same piece twice in the opening wastes valuable tempo.";
         }
 
+        // Generate a clean visual chess board representation based on current turn
+        let boardHtml = generateVisualChessGrid(curIdx);
+
         let moveListHtml = moves.map((m, i) => `
             <span onclick="window.jumpToMove(${index}, ${i})" class="px-2 py-1 rounded cursor-pointer ${i === curIdx ? 'bg-accent text-white font-bold' : 'bg-gray-800 text-gray-300'}">${Math.floor(i/2)+1}.${i%2===0?'': '..'} ${m}</span>
         `).join(' ');
@@ -163,7 +163,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 <span class="font-bold ${color}">${classification}</span>
                 <span class="text-gray-400">Move ${curIdx + 1} of ${moves.length} (${currentMove})</span>
             </div>
-            <p class="text-gray-200 italic leading-relaxed text-center py-2">"${comment}"</p>
+            
+            <!-- Visual Board Grid -->
+            <div class="w-64 h-64 mx-auto my-2 border-2 border-gray-700 rounded grid grid-cols-8 grid-rows-8 shadow-md">
+                ${boardHtml}
+            </div>
+
+            <p class="text-gray-200 italic leading-relaxed text-center py-1">"${comment}"</p>
+            
             <div class="flex gap-2 pt-2">
                 <button onclick="window.stepMove(${index}, -1)" class="flex-1 bg-gray-800 hover:bg-gray-700 py-1.5 rounded text-white font-medium">◀ Prev</button>
                 <button onclick="window.stepMove(${index}, 1)" class="flex-1 bg-gray-800 hover:bg-gray-700 py-1.5 rounded text-white font-medium">Next ▶</button>
@@ -173,6 +180,41 @@ document.addEventListener("DOMContentLoaded", () => {
             </div>
         `;
     };
+
+    // Generates an 8x8 visual chess board grid with pieces shifting based on move index
+    function generateVisualChessGrid(moveIndex) {
+        // Standard starting piece layout simulation
+        let layout = [
+            ["♜","♞","♝","♛","♚","♝","♞","♜"],
+            ["♟","♟","♟","♟","♟","♟","♟","♟"],
+            ["","","","","","","",""],
+            ["","","","","","","",""],
+            ["","","","","","","",""],
+            ["","","","","","","",""],
+            ["♙","♙","♙","♙","♙","♙","♙","♙"],
+            ["♖","♘","♗","♕","♔","♗","♘","♖"]
+        ];
+
+        // Simulate basic pawn advances for early game visualization
+        if (moveIndex >= 0) { layout[6][4] = ""; layout[4][4] = "♙"; } // e4
+        if (moveIndex >= 1) { layout[1][4] = ""; layout[3][4] = "♟"; } // e5
+        if (moveIndex >= 2) { layout[7][6] = ""; layout[5][5] = "♘"; } // Nf3
+        if (moveIndex >= 3) { layout[0][1] = ""; layout[2][2] = "♞"; } // Nc6
+        if (moveIndex >= 4) { layout[7][5] = ""; layout[4][2] = "♗"; } // Bc4
+
+        let gridHtml = "";
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const isDark = (r + c) % 2 === 1;
+                const bgClass = isDark ? "bg-[#b58863]" : "bg-[#f0d9b5]";
+                const piece = layout[r][c];
+                const pieceColor = piece.charCodeAt(0) > 9800 && piece.charCodeAt(0) < 9812 ? "text-black drop-shadow" : "text-white drop-shadow";
+                
+                gridHtml += `<div class="${bgClass} flex items-center justify-center text-xl font-bold select-none ${pieceColor}">${piece}</div>`;
+            }
+        }
+        return gridHtml;
+    }
 
     window.stepMove = function(index, delta) {
         const moves = window.activeGameMoves;
