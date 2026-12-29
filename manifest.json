@@ -1,0 +1,16 @@
+{
+  "name": "Coehl Chess Coach",
+  "short_name": "Coehl Chess",
+  "description": "Personalized AI Chess Coach",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#1a1a1a",
+  "icons": [
+    {
+      "src": "https://www.chess.com/bundles/web/images/offline-play/standardboard.1d6f9426.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}
